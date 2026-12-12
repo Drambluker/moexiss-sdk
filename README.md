@@ -98,6 +98,27 @@ HistoryPage<SecurityHistoryRow> page = client.getHistory().getSecurityHistory(qu
 
 Локальный сайт после `./mvnw clean verify site` — `target/site/ru/index.html`.
 
+### Проверка секретов перед коммитом и отправкой
+
+Установите [Gitleaks](https://github.com/gitleaks/gitleaks#installing)
+(на macOS — `brew install gitleaks`). В CI используется версия 8.30.1.
+Подключите хуки один раз в каждом клоне из корня проекта:
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
+Если у вас уже есть свои хуки, добавьте в них вызовы соответствующих
+скриптов из `.githooks/` вместо смены `core.hooksPath`.
+Передайте `pre-push` аргументы и стандартный ввод Git.
+
+`pre-commit` проверяет только подготовленные к коммиту изменения.
+`pre-push` проверяет историю отправляемых коммитов, включая изменения
+при слиянии. Для него нужна полная история (`git fetch --unshallow`
+в поверхностном клоне). При обнаружении секрета Gitleaks маскирует
+его значение и блокирует операцию. Перед повторной отправкой удалите
+секрет из всех затронутых коммитов.
+
 <a name="moex-live-contract"></a>
 
 ### Локальный запуск контрактных тестов MOEX ISS

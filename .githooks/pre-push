@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+remote_url=$2
+while read -r local_ref local_oid remote_ref remote_oid; do
+    # Удаление ветки или тега не отправляет коммитов.
+    case "$local_oid" in
+        *[!0]*) ;;
+        *) continue ;;
+    esac
+
+    if ! command -v gitleaks >/dev/null 2>&1; then
+        echo 'Установите Gitleaks и повторите push.' >&2
+        exit 1
+    fi
+    if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+        echo 'Для проверки Gitleaks загрузите полную историю командой git fetch --unshallow.' >&2
+        exit 1
+    fi
+
+    tip=$(git rev-parse --verify "${local_oid}^{commit}")
+    revisions=$tip
+    case "$remote_oid" in
+        *[!0]*)
+            # Если прежняя вершина недоступна, проверяем всю историю.
+            if base=$(git rev-parse --quiet --verify "${remote_oid}^{commit}"); then
+                revisions="$tip ^$base"
+            fi
+            ;;
+        *)
+            # Для новой ветки или тега исключаем историю известных веток сервера.
+            heads=$(git ls-remote --heads -- "$remote_url")
+            while read -r oid ref; do
+                [ -n "$ref" ] || continue
+                if git cat-file -e "${oid}^{commit}" 2>/dev/null; then
+                    revisions="$revisions ^$oid"
+                fi
+            done <<HEADS
+$heads
+HEADS
+            ;;
+    esac
+
+    # Оставляем stdin для остальных ссылок, переданных Git.
+    gitleaks git --redact=100 --no-banner --verbose \
+        --log-opts="--diff-merges=first-parent $revisions" . </dev/null
+done
